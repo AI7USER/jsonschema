@@ -6,7 +6,7 @@ from unittest import TestCase
 
 from jsonschema import FormatChecker, ValidationError
 from jsonschema.exceptions import FormatError
-from jsonschema.validators import Draft4Validator
+from jsonschema.validators import Draft3Validator, Draft4Validator
 
 BOOM = ValueError("Boom!")
 BANG = ZeroDivisionError("Bang!")
@@ -89,3 +89,35 @@ class TestFormatChecker(TestCase):
             repr(checker),
             "<FormatChecker checkers=['bar', 'baz', 'foo']>",
         )
+
+
+class TestDraft3Time(TestCase):
+    """
+    The draft3 "time" format should only accept times already written
+    in their canonical zero-padded HH:MM:SS form.
+
+    datetime.strptime is lenient: it accepts non-zero-padded components
+    (e.g. "1:2:3") and non-ASCII decimal digits (e.g. "01:0\u0662:03"),
+    so the checker compares the parsed time's canonical representation
+    against the original string.
+    """
+
+    def check(self, instance):
+        checker = Draft3Validator.FORMAT_CHECKER
+        return checker.conforms(instance, format="time")
+
+    def test_it_accepts_canonical_times(self):
+        for value in ["08:30:06", "00:00:00", "23:59:59"]:
+            self.assertTrue(self.check(value))
+
+    def test_it_rejects_non_zero_padded_components(self):
+        for value in ["1:2:3", "01:02:3", "1:02:03"]:
+            self.assertFalse(self.check(value))
+
+    def test_it_rejects_non_ascii_digits(self):
+        self.assertFalse(self.check("01:0\u0662:03"))
+        self.assertFalse(self.check("\u0661:\u0662:\u0663"))
+
+    def test_it_rejects_non_times(self):
+        for value in ["8:30 AM", "2020-11-28T23:55:45Z", "08:30:06.123"]:
+            self.assertFalse(self.check(value))
